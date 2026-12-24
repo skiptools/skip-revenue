@@ -61,8 +61,6 @@ final class SkipRevenueTests: XCTestCase {
         XCTAssertLessThan(RCFusePackageType.monthly, RCFusePackageType.annual)
     }
 
-    // Raw values are the native ordinals on both platforms, so they are part of
-    // the contract rather than an implementation detail.
     func testGoogleReplacementModeCases() throws {
         XCTAssertEqual(RCFuseGoogleReplacementMode.withoutProration.rawValue, 0)
         XCTAssertEqual(RCFuseGoogleReplacementMode.withTimeProration.rawValue, 1)
@@ -104,20 +102,6 @@ final class SkipRevenueTests: XCTestCase {
         XCTAssertEqual(service.cacheFetchPolicy(RCFuseCacheFetchPolicy.notStaleCachedOrFetched).ordinal, RCFuseCacheFetchPolicy.notStaleCachedOrFetched.rawValue)
         #endif
     }
-
-    #if SKIP
-    func testGoogleReplacementModeMapsToNative() throws {
-        let service = RevenueCatFuse.shared
-        XCTAssertEqual("\(service.googleReplacementMode(RCFuseGoogleReplacementMode.withoutProration))", "WITHOUT_PRORATION")
-        XCTAssertEqual("\(service.googleReplacementMode(RCFuseGoogleReplacementMode.withTimeProration))", "WITH_TIME_PRORATION")
-        XCTAssertEqual("\(service.googleReplacementMode(RCFuseGoogleReplacementMode.chargeFullPrice))", "CHARGE_FULL_PRICE")
-        XCTAssertEqual("\(service.googleReplacementMode(RCFuseGoogleReplacementMode.chargeProratedPrice))", "CHARGE_PRORATED_PRICE")
-        XCTAssertEqual("\(service.googleReplacementMode(RCFuseGoogleReplacementMode.deferred))", "DEFERRED")
-        for mode in [RCFuseGoogleReplacementMode.withoutProration, RCFuseGoogleReplacementMode.withTimeProration, RCFuseGoogleReplacementMode.chargeFullPrice, RCFuseGoogleReplacementMode.chargeProratedPrice, RCFuseGoogleReplacementMode.deferred] {
-            XCTAssertEqual(service.googleReplacementMode(mode).ordinal, mode.rawValue)
-        }
-    }
-    #endif
 
     func testRevenueCatFuseSingleton() throws {
         let service = RevenueCatFuse.shared

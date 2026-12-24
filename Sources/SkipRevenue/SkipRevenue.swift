@@ -33,7 +33,7 @@ import com.revenuecat.purchases.awaitPurchase
 import com.revenuecat.purchases.awaitRestore
 import com.revenuecat.purchases.awaitSyncPurchases
 import com.revenuecat.purchases.models.Period
-import com.revenuecat.purchases.models.GoogleReplacementMode
+import com.revenuecat.purchases.models.StoreReplacementMode
 import com.revenuecat.purchases.CacheFetchPolicy
 #endif
 
@@ -123,8 +123,7 @@ public enum RCFuseStore: Int, Sendable {
 
 /// How Google Play settles a change from one subscription to another.
 ///
-/// Mirrors `com.revenuecat.purchases.models.GoogleReplacementMode`, raw values
-/// match its ordinals (which are not Play Billing's own mode constants).
+/// Maps to RevenueCat Android’s `StoreReplacementMode` by name.
 /// Android only: on iOS, StoreKit derives upgrade, downgrade or crossgrade from
 /// the subscription group the two products share, and there is nothing to pass.
 public enum RCFuseGoogleReplacementMode: Int, Sendable {
@@ -1630,35 +1629,35 @@ public struct RevenueCatFuse: @unchecked Sendable {
     /// Purchase a package (Android) — requires the host `Activity`, wrapped in
     /// `RCFuseAndroidActivity` so the bridge thunk can capture it across a
     /// `Task { ... }` boundary under Swift 6 strict concurrency.
-    ///
-    /// Pass `replacingProductId` to replace a running subscription. Play has no
-    /// notion of a subscription group: without an old product it sells the new
-    /// subscription next to the running one and bills both. iOS derives the same
-    /// change from the subscription group the two products share, so there is no
-    /// counterpart to these parameters there.
+    public func purchase(package: RCFusePackage, activity: RCFuseAndroidActivity) async throws -> RCFuseCustomerInfo {
+        return try await purchase(package: package, activity: activity, replacingProductId: nil)
+    }
+
+    /// Purchase a package, optionally replacing an existing Play subscription.
     ///
     /// - Parameters:
-    ///   - replacingProductId: the subscription ID to replace, without the base
-    ///     plan (`RCFuseSubscriptionInfo.productIdentifier`), or `nil` for a
-    ///     plain purchase.
-    ///   - replacementMode: how Play settles the remaining value of the old
-    ///     subscription, or `nil` to leave RevenueCat's own default in place.
-    public func purchase(package: RCFusePackage, activity: RCFuseAndroidActivity, replacingProductId: String? = nil, replacementMode: RCFuseGoogleReplacementMode? = nil) async throws -> RCFuseCustomerInfo {
+    ///   - package: The package to purchase.
+    ///   - activity: The activity presenting the Play purchase sheet.
+    ///   - replacingProductId: The current subscription ID, or nil for a new purchase.
+    ///   - replacementMode: How to apply the change. Omit to use RevenueCat's default.
+    public func purchase(
+        package: RCFusePackage,
+        activity: RCFuseAndroidActivity,
+        replacingProductId: String?,
+        replacementMode: RCFuseGoogleReplacementMode? = nil
+    ) async throws -> RCFuseCustomerInfo {
         guard let androidActivity = activity.activity as? android.app.Activity else {
             throw StoreError.unknown
         }
 
-        let kotlinPackage = package.kotlin()
-        var builder = PurchaseParams.Builder(androidActivity, kotlinPackage)
-        if let replacingProductId, !replacingProductId.isEmpty {
-            builder = builder.oldProductId(replacingProductId)
-            if let replacementMode {
-                builder = builder.googleReplacementMode(googleReplacementMode(replacementMode))
-            }
-        }
+        let params = purchaseParams(
+            PurchaseParams.Builder(androidActivity, package.kotlin()),
+            replacingProductId: replacingProductId,
+            replacementMode: replacementMode
+        )
 
         do {
-            let result = Purchases.sharedInstance.awaitPurchase(builder.build())
+            let result = Purchases.sharedInstance.awaitPurchase(params)
             let wrappedCustomerInfo = RCFuseCustomerInfo(customerInfo: result.customerInfo)
             Self.cachedCustomerInfoValue = wrappedCustomerInfo
             return wrappedCustomerInfo
@@ -1670,13 +1669,28 @@ public struct RevenueCatFuse: @unchecked Sendable {
         }
     }
 
-    func googleReplacementMode(_ mode: RCFuseGoogleReplacementMode) -> GoogleReplacementMode {
+    /// Apply replacement options only when a subscription is being replaced.
+    func purchaseParams(
+        _ builder: PurchaseParams.Builder,
+        replacingProductId: String?,
+        replacementMode: RCFuseGoogleReplacementMode?
+    ) -> PurchaseParams {
+        if let replacingProductId, !replacingProductId.isEmpty {
+            builder.oldProductId(replacingProductId)
+            if let replacementMode {
+                builder.replacementMode(storeReplacementMode(replacementMode))
+            }
+        }
+        return builder.build()
+    }
+
+    private func storeReplacementMode(_ mode: RCFuseGoogleReplacementMode) -> StoreReplacementMode {
         switch mode {
-        case .withTimeProration: return GoogleReplacementMode.WITH_TIME_PRORATION
-        case .chargeProratedPrice: return GoogleReplacementMode.CHARGE_PRORATED_PRICE
-        case .chargeFullPrice: return GoogleReplacementMode.CHARGE_FULL_PRICE
-        case .withoutProration: return GoogleReplacementMode.WITHOUT_PRORATION
-        case .deferred: return GoogleReplacementMode.DEFERRED
+        case .withTimeProration: return StoreReplacementMode.WITH_TIME_PRORATION
+        case .chargeProratedPrice: return StoreReplacementMode.CHARGE_PRORATED_PRICE
+        case .chargeFullPrice: return StoreReplacementMode.CHARGE_FULL_PRICE
+        case .withoutProration: return StoreReplacementMode.WITHOUT_PRORATION
+        case .deferred: return StoreReplacementMode.DEFERRED
         }
     }
     #endif
