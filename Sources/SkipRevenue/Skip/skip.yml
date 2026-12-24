@@ -11,4 +11,4 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        - 'implementation("com.revenuecat.purchases:purchases:11.10.1")'
+        - 'implementation("com.revenuecat.purchases:purchases:11.11.0")'
