@@ -62,9 +62,14 @@ if bridgeMode {
 }
 
 if forceDylib {
-    // all library types must be dynamic to support bridging
+    // Use dynamic libraries, except SkipRevenue, which must remain automatic
+    // to avoid Swift 6.4 conflicts when its target is also linked statically.
     package.products = package.products.map({ product in
         guard let libraryProduct = product as? Product.Library else { return product }
-        return .library(name: libraryProduct.name, type: .dynamic, targets: libraryProduct.targets)
+        return .library(
+            name: libraryProduct.name,
+            type: libraryProduct.name == "SkipRevenue" ? nil : .dynamic,
+            targets: libraryProduct.targets
+        )
     })
 }
