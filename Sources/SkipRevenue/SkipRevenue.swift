@@ -1868,19 +1868,8 @@ public struct RevenueCatFuse: @unchecked Sendable {
     /// mapping product identifiers to their eligibility status.
     ///
     /// iOS: Uses native RevenueCat API.
-    /// Android: Reads the answer Google Play already gives. Play only returns the
-    /// subscription offers the signed-in Google account is eligible for, so a
-    /// product whose subscription options contain a free trial is `.eligible`,
-    /// and one without is `.ineligible` (Play does not distinguish "no offer
-    /// exists" from "not eligible"). A product that is in no current offering is
-    /// `.unknown`.
-    ///
-    /// This used to be a heuristic: any RevenueCat entitlement history meant
-    /// ineligible, none meant eligible. Play decides per Google account and per
-    /// the offer's eligibility rule (e.g. "never had any subscription in this
-    /// app"), while a reinstall gets a fresh anonymous RevenueCat customer. The
-    /// app then promised a free trial and the Play purchase sheet showed the
-    /// full price.
+    /// Android checks the option RevenueCat would purchase for each base plan.
+    /// A subscription ID matches any of its plans. An absent product is unknown.
     public func checkTrialOrIntroEligibility(productIdentifiers: [String]) async throws -> [String: RCFuseIntroEligibility] {
         #if !SKIP
         let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: productIdentifiers)
@@ -1904,25 +1893,36 @@ public struct RevenueCatFuse: @unchecked Sendable {
         return result
         #else
         let offerings = Purchases.sharedInstance.awaitOfferings()
-        // Subscription id -> whether any of its base plans carries a free trial
-        // the current Google account may take. Play product ids on Android are
-        // "subscriptionId:basePlanId"; callers pass the subscription id.
-        var hasTrialBySubscription: [String: Bool] = [:]
+        var products: [com.revenuecat.purchases.models.StoreProduct] = []
         for (_, offering) in offerings.all {
             for package in offering.availablePackages {
-                let product = package.product
-                let productId: String = product.id
-                let subscriptionId: String = productId.substringBefore(":")
-                let offersTrial: Bool = product.subscriptionOptions?.freeTrial != nil
-                hasTrialBySubscription[subscriptionId] = (hasTrialBySubscription[subscriptionId] ?? false) || offersTrial
-                hasTrialBySubscription[productId] = (hasTrialBySubscription[productId] ?? false) || offersTrial
+                products.append(package.product)
             }
+        }
+        return trialEligibility(productIdentifiers: productIdentifiers, products: products)
+        #endif
+    }
+
+    #if SKIP
+    /// Resolve both subscription IDs and individual subscription:basePlan IDs.
+    func trialEligibility(
+        productIdentifiers: [String],
+        products: [com.revenuecat.purchases.models.StoreProduct]
+    ) -> [String: RCFuseIntroEligibility] {
+        var hasTrial: [String: Bool] = [:]
+        for product in products {
+            let productId: String = product.id
+            let subscriptionId: String = productId.substringBefore(":")
+            let offersTrial = product.defaultOption?.freePhase != nil
+
+            hasTrial[productId] = (hasTrial[productId] ?? false) || offersTrial
+            hasTrial[subscriptionId] = (hasTrial[subscriptionId] ?? false) || offersTrial
         }
 
         var result: [String: RCFuseIntroEligibility] = [:]
         for productId in productIdentifiers {
             let status: RCFuseIntroEligibilityStatus
-            if let offersTrial = hasTrialBySubscription[productId] {
+            if let offersTrial = hasTrial[productId] {
                 status = offersTrial ? .eligible : .ineligible
             } else {
                 status = .unknown
@@ -1930,8 +1930,8 @@ public struct RevenueCatFuse: @unchecked Sendable {
             result[productId] = RCFuseIntroEligibility(status: status)
         }
         return result
-        #endif
     }
+    #endif
 }
 
 #if SKIP
