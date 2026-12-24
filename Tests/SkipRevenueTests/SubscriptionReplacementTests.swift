@@ -3,6 +3,9 @@
 #if SKIP
 import XCTest
 @testable import SkipRevenue
+import android.app.Activity
+import android.os.Looper
+import androidx.test.platform.app.InstrumentationRegistry
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.SubscriptionInfo
 import com.revenuecat.purchases.models.Price
@@ -58,10 +61,22 @@ final class SubscriptionReplacementTests: XCTestCase {
             freeTrialPricingPhase: nil
         )
         return RevenueCatFuse.shared.purchaseParams(
-            PurchaseParams.Builder(android.app.Activity(), product),
+            PurchaseParams.Builder(makeActivity(), product),
             replacingProductId: identifier,
             replacementMode: mode
         )
+    }
+
+    private func makeActivity() -> Activity {
+        if Looper.myLooper() == Looper.getMainLooper() {
+            return Activity()
+        }
+
+        var activity: Activity? = nil
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            activity = Activity()
+        }
+        return activity!
     }
 }
 #endif
