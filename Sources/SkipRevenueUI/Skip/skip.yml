@@ -11,6 +11,6 @@ build:
   contents:
     - block: 'dependencies'
       contents:
-        - 'implementation("com.revenuecat.purchases:purchases-ui:9.19.0")'
-        - 'debugImplementation("com.revenuecat.purchases:purchases-debug-view:9.19.0")'
-        - 'releaseImplementation("com.revenuecat.purchases:purchases-debug-view-noop:9.19.0")'
+        - 'implementation("com.revenuecat.purchases:purchases-ui:11.10.1")'
+        - 'debugImplementation("com.revenuecat.purchases:purchases-debug-view:11.10.1")'
+        - 'releaseImplementation("com.revenuecat.purchases:purchases-debug-view-noop:11.10.1")'
